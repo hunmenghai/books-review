@@ -87,7 +87,7 @@
 
     <% books.forEach(book => { %>
 
-      <article class="book-card">
+      <article class="book-card" id="book-<%= book.id %>">
 
         <div class="cover-wrapper">
           <img
@@ -121,6 +121,15 @@
           <p class="book-note">
             <%= book.note %>
           </p>
+
+          <form action="/summarize#book-<%= book.id %>" method="POST">
+            <input type="hidden" name="id" value="<%= book.id %>">
+            <button type="submit" class="secondary-btn">Summarize my note</button>
+          </form>
+
+          <% if (locals.summary && locals.summary.id === book.id) { %>
+            <p class="book-note"><strong>AI summary:</strong> <%= locals.summary.text %></p>
+          <% } %>
 
           <p class="finished-date">
             Finished:

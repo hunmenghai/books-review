@@ -146,6 +146,67 @@ app.post("/delete", async (req, res) => {
   }
 });
 
+// AI feature: summarize one book's note with Gemini
+app.post("/summarize", async (req, res) => {
+  const id = Number(req.body.id);
+
+  try {
+    const result = await db.query("SELECT * FROM books ORDER BY id ASC");
+    const book = result.rows.find((b) => b.id === id);
+
+    if (!book) return res.status(404).send("Book not found.");
+
+    let text;
+
+    if (!book.note?.trim()) {
+      text = "Write a note first, then I can summarize it.";
+    } else {
+      const models = [
+        process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3.8-flash",
+      ];
+      const prompt = `Summarize this reading note about "${book.title}" in 2 or 3 simple sentences. Use only the note. Plain text.\n\nNote:\n${book.note}`;
+
+      text = "Could not create a summary right now. Please try again later.";
+
+      for (const model of new Set(models)) {
+        try {
+          const response = await axios.post(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+            { contents: [{ parts: [{ text: prompt }] }] },
+            {
+              headers: { "x-goog-api-key": process.env.GEMINI_API_KEY },
+              timeout: 20000,
+            }
+          );
+
+          const answer = response.data.candidates?.[0]?.content?.parts
+            ?.map((part) => part.text || "")
+            .join("");
+
+          if (answer) {
+            text = answer;
+            console.log("AI summary from", model);
+            break;
+          }
+        } catch (error) {
+          console.log("AI failed:", model, error.response?.status, error.response?.data?.error?.message || error.message);
+        }
+      }
+    }
+
+    res.render("index.ejs", {
+      books: result.rows,
+      sort: "default",
+      summary: { id, text },
+    });
+  } catch (error) {
+    console.log(error.message);
+    res.status(500).send("Could not load books.");
+  }
+});
+
 app.listen(port, () => {
   console.log(`Server is running on http://localhost:${port}`);
 });
